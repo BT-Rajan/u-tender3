@@ -21,6 +21,9 @@ TIMESTAMP_HEADER = "X-Cogzi-Timestamp"
 SIGNATURE_HEADER = "X-Cogzi-Signature"
 RELAY_EVENT = "whatsapp.message"
 TRIGGER = re.compile(r"\butender\b", re.IGNORECASE)
+# Temporarily off: a new user saying the trigger word no longer starts the registration flow.
+# Set to True to turn the keyword back on.
+TRIGGER_ENABLED = False
 # How far back a reply may have been queued and still belong to this request.
 REPLY_WINDOW = timedelta(minutes=2)
 
@@ -60,7 +63,7 @@ def should_answer(db: Session, message: dict[str, Any], *, phone_number_id: str,
     if message.get("type") == "interactive":
         return True
     body = message.get("body")
-    if isinstance(body, str) and TRIGGER.search(body):
+    if TRIGGER_ENABLED and isinstance(body, str) and TRIGGER.search(body):
         return True
     return db.scalar(select(WhatsAppIdentity.id).where(WhatsAppIdentity.wa_id == wa_id_of(message["from"]))) is not None
 
