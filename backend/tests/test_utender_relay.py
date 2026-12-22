@@ -71,15 +71,12 @@ def test_the_relay_is_off_until_a_secret_is_configured(client, monkeypatch):
     assert _post(client, _relayed("relay.off", "utender")).status_code == 503
 
 
-def test_a_new_user_who_says_the_trigger_word_gets_the_registration_flow(client):
+def test_a_new_user_who_says_the_trigger_word_gets_nothing_while_the_keyword_is_disabled(client, db):
     response = _post(client, _relayed("relay.hi1", "utender"))
 
     assert response.status_code == 200
-    replies = response.json()["replies"]
-    flow = next(reply for reply in replies if reply["type"] == "flow")
-    assert flow["flow_id"] == "flow-registration"
-    assert flow["screen"] == "WELCOME"
-    assert flow["flow_token"]
+    assert response.json() == {"replies": []}
+    assert db.scalar(select(func.count()).select_from(WhatsAppMessageEvent)) == 0
 
 
 def test_a_new_user_who_does_not_say_the_trigger_word_gets_nothing_and_nothing_is_stored(client, db):
@@ -98,16 +95,20 @@ def test_someone_already_registered_is_answered_without_the_trigger_word(client,
     assert replies, "a known user is answered even without the trigger word"
 
 
-def test_a_repeated_delivery_produces_no_second_set_of_replies(client):
-    first = _post(client, _relayed("relay.twice", "utender")).json()["replies"]
-    second = _post(client, _relayed("relay.twice", "utender")).json()["replies"]
+def test_a_repeated_delivery_produces_no_second_set_of_replies(client, db):
+    db.add(WhatsAppIdentity(wa_id=WA_ID, phone_e164=FROM))
+    db.commit()
+    first = _post(client, _relayed("relay.twice", "hello")).json()["replies"]
+    second = _post(client, _relayed("relay.twice", "hello")).json()["replies"]
 
     assert first, "the first delivery is answered"
     assert second == [], "a repeat of the same message is not answered again"
 
 
 def test_replies_are_marked_sent_so_U_Tender_never_sends_them_a_second_time(client, db):
-    replies = _post(client, _relayed("relay.handoff", "utender")).json()["replies"]
+    db.add(WhatsAppIdentity(wa_id=WA_ID, phone_e164=FROM))
+    db.commit()
+    replies = _post(client, _relayed("relay.handoff", "hello")).json()["replies"]
     rows = db.scalars(select(WhatsAppOutbox).where(WhatsAppOutbox.recipient_wa_id == WA_ID)).all()
 
     assert replies
